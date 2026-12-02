@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Lock, Plus, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select, Switch, Textarea } from "@/components/ui";
 import { ImagePicker } from "@/components/ImagePicker";
 import { EVENT_TYPES, toLocalInput } from "@/lib/utils";
-import type { EventDetailsInput, EventSummary } from "@/services/admin";
+import { listSeasons, listSports, type EventDetailsInput, type EventSummary } from "@/services/admin";
 
 export interface EventFormValues {
   name: string;
@@ -26,6 +27,9 @@ export interface EventFormValues {
   city: string;
   country: string; // "RW" | "UG"
   category: string;
+  /** Sports events only; empty = none. */
+  sportId: string;
+  seasonId: string;
   organizerName: string;
   isFeatured: boolean;
   isListed: boolean;
@@ -66,6 +70,8 @@ export const emptyEvent = (): EventFormValues => {
     city: "Kigali",
     country: "RW",
     category: "",
+    sportId: "",
+    seasonId: "",
     organizerName: "",
     isFeatured: false,
     isListed: true,
@@ -90,6 +96,8 @@ export const eventToForm = (e: EventSummary): EventFormValues => ({
   city: e.city ?? "",
   country: e.country ?? "",
   category: e.category ?? "",
+  sportId: e.sportId ?? "",
+  seasonId: e.seasonId ?? "",
   organizerName: e.organizerName ?? "",
   isFeatured: e.isFeatured,
   isListed: e.isListed,
@@ -110,6 +118,8 @@ export const formToInput = (v: EventFormValues): EventDetailsInput => ({
   city: v.city.trim() || null,
   country: v.country || null,
   category: v.category || null,
+  sportId: v.category === "sports" ? v.sportId || null : null,
+  seasonId: v.category === "sports" ? v.seasonId || null : null,
   organizerName: v.organizerName.trim() || null,
   isFeatured: v.isFeatured,
   isListed: v.isListed,
@@ -125,6 +135,7 @@ export function validateEvent(v: EventFormValues, creating: boolean): string | n
   if (v.endsAt && new Date(v.endsAt) <= new Date(v.startsAt)) return "The event must end after it starts.";
   if (v.ticketLimit && !(Number.isInteger(Number(v.ticketLimit)) && Number(v.ticketLimit) >= 1)) return "Total tickets must be a whole number.";
   if (v.ticketLimitLocked && !v.ticketLimit) return "Set the total tickets before fixing it.";
+  if (v.category === "sports" && !v.sportId) return "Pick the sport.";
   if (creating && v.gates.length === 0) return "Add at least one gate.";
   if (v.accessCode && !/^[A-Za-z0-9]{4,20}$/.test(v.accessCode.replace(/[\s-]/g, ""))) return "Event code: 4–20 letters or digits.";
   if (bannerMissing(v, creating)) return "Add a banner.";
@@ -159,6 +170,25 @@ export function EventForm({
     set({ gates: [...values.gates, label] });
     setGate("");
   };
+
+  const isSports = values.category === "sports";
+  const { data: sports = [] } = useQuery({
+    queryKey: ["sports"],
+    queryFn: () => listSports().then((r) => r.data ?? []),
+    enabled: isSports,
+  });
+  const { data: seasons = [] } = useQuery({
+    queryKey: ["seasons"],
+    queryFn: () => listSeasons().then((r) => r.data ?? []),
+    enabled: isSports,
+  });
+  // Hidden sports and turned-off seasons stay on the events that have them, but aren't offered.
+  const sportChoices = sports.filter((x) => x.isActive || x.id === values.sportId);
+  const seasonChoices = seasons.filter(
+    (x) =>
+      x.id === values.seasonId ||
+      (x.isActive && x.sportId === values.sportId && (!values.country || !x.country || x.country === values.country)),
+  );
 
   const noBanner = !values.bannerId && (!creating || !!showErrors);
   const banner = (
@@ -307,7 +337,10 @@ export function EventForm({
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Kind of event">
-          <Select value={values.category} onChange={(e) => set({ category: e.target.value })}>
+          <Select
+            value={values.category}
+            onChange={(e) => set(e.target.value === "sports" ? { category: e.target.value } : { category: e.target.value, sportId: "", seasonId: "" })}
+          >
             <option value="">From the event type</option>
             {SITE_CATEGORIES.map(([id, label]) => (
               <option key={id} value={id}>
@@ -320,6 +353,30 @@ export function EventForm({
           <Input value={values.organizerName} onChange={(e) => set({ organizerName: e.target.value })} placeholder="GatePass" maxLength={150} />
         </Field>
       </div>
+      {isSports && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Sport">
+            <Select value={values.sportId} onChange={(e) => set({ sportId: e.target.value, seasonId: "" })}>
+              <option value="">Choose…</option>
+              {sportChoices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Season" hint="Season tickets get in to every event in it.">
+            <Select value={values.seasonId} onChange={(e) => set({ seasonId: e.target.value })} disabled={!values.sportId}>
+              <option value="">None</option>
+              {seasonChoices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Country">
           <Select value={values.country} onChange={(e) => set({ country: e.target.value })}>

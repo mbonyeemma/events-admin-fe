@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -18,18 +18,31 @@ import {
 } from "@/components/ui";
 import { cn, formatMoney, formatNumber, parseAmount, TICKET_COLORS } from "@/lib/utils";
 import {
-  createTicketType,
-  deleteTicketType,
-  listTicketTypes,
-  updateTicketType,
+  createType,
+  deleteType,
+  listTypes,
+  updateType,
   type EventSummary,
+  type Season,
   type TicketType,
+  type TypesOwner,
 } from "@/services/admin";
 import { refreshEvent } from "./refresh";
 
 const PRESETS = ["Ordinary", "VIP 1", "VIP 2", "VVIP", "Table", "Early bird"];
+const SEASON_PRESETS = ["Season ticket", "VIP", "Junior"];
 
-export function ColorChoice({ value, onChange, fallback }: { value: string | null; onChange: (c: string | null) => void; fallback?: string }) {
+export function ColorChoice({
+  value,
+  onChange,
+  fallback,
+  fallbackLabel = "Event colour",
+}: {
+  value: string | null;
+  onChange: (c: string | null) => void;
+  fallback?: string;
+  fallbackLabel?: string;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {fallback && (
@@ -41,7 +54,7 @@ export function ColorChoice({ value, onChange, fallback }: { value: string | nul
             value === null ? "border-primary bg-accent text-foreground" : "border-input text-muted-foreground hover:bg-accent"
           )}
         >
-          <span className="h-4 w-4 rounded-full" style={{ background: fallback }} /> Event colour
+          <span className="h-4 w-4 rounded-full" style={{ background: fallback }} /> {fallbackLabel}
         </button>
       )}
       {TICKET_COLORS.map((c) => (
@@ -68,7 +81,17 @@ export function ColorChoice({ value, onChange, fallback }: { value: string | nul
   );
 }
 
-function TicketTypeModal({ event, type, onClose }: { event: EventSummary; type: TicketType | null; onClose: () => void }) {
+/** Where a card's ticket types belong, and what to refresh after a change. */
+type CardOwner = {
+  owner: TypesOwner;
+  /** Colour a type without its own uses (the event's ticket colour). */
+  ticketColor: string;
+  colorLabel: string;
+  presets: string[];
+  refresh: (qc: QueryClient) => void;
+};
+
+function TicketTypeModal({ card, type, onClose }: { card: CardOwner; type: TicketType | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(type?.name ?? "");
   const [price, setPrice] = useState(type ? String(type.price) : "");
@@ -85,11 +108,10 @@ function TicketTypeModal({ event, type, onClose }: { event: EventSummary; type: 
     const body = { name: name.trim(), price: amount, capacity: capacity ? Number(capacity) : null, notes: notes.trim() || null, color };
     setSaving(true);
     try {
-      if (type) await updateTicketType(event.id, type.id, body);
-      else await createTicketType(event.id, body);
+      if (type) await updateType(card.owner, type.id, body);
+      else await createType(card.owner, body);
       toast.success(type ? "Ticket type saved." : `${body.name} added.`);
-      qc.invalidateQueries({ queryKey: ["ticket-types", event.id] });
-      refreshEvent(qc, event.id);
+      card.refresh(qc);
       onClose();
     } catch {
       /* toast shown */
@@ -120,7 +142,7 @@ function TicketTypeModal({ event, type, onClose }: { event: EventSummary; type: 
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. VIP 1" maxLength={60} autoFocus />
           {!type && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {PRESETS.map((p) => (
+              {card.presets.map((p) => (
                 <button key={p} type="button" onClick={() => setName(p)} className="rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary">
                   {p}
                 </button>
@@ -140,7 +162,7 @@ function TicketTypeModal({ event, type, onClose }: { event: EventSummary; type: 
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} className="min-h-[80px]" placeholder="Front rows, free welcome drink" />
         </Field>
         <Field label="Ticket colour">
-          <ColorChoice value={color} onChange={setColor} fallback={event.ticketColor} />
+          <ColorChoice value={color} onChange={setColor} fallback={card.ticketColor} fallbackLabel={card.colorLabel} />
         </Field>
       </div>
     </Modal>
@@ -170,22 +192,44 @@ function Left({ n }: { n: number | null }) {
 
 /** Ticket types with what's left of each. `issued`: the event's tickets issued (not void), for its total. */
 export function TicketTypesCard({ event, issued = event.ticketCount }: { event: EventSummary; issued?: number }) {
+  const card: CardOwner = {
+    owner: { kind: "event", id: event.id },
+    ticketColor: event.ticketColor,
+    colorLabel: "Event colour",
+    presets: PRESETS,
+    refresh: (qc) => refreshEvent(qc, event.id),
+  };
+  return <TypesCard card={card} title="Ticket types" ticketLimit={event.ticketLimit} issued={issued} />;
+}
+
+/** A season's season tickets: one QR code each, in once at each of its events. */
+export function SeasonTicketsCard({ season }: { season: Season }) {
+  const card: CardOwner = {
+    owner: { kind: "season", id: season.id },
+    ticketColor: "#1E0A3C",
+    colorLabel: "GatePass purple",
+    presets: SEASON_PRESETS,
+    refresh: (qc) => {
+      for (const key of [["ticket-types", season.id], ["season", season.id], ["seasons"]]) qc.invalidateQueries({ queryKey: key });
+    },
+  };
+  return <TypesCard card={card} title="Season tickets" ticketLimit={null} issued={season.sold} />;
+}
+
+function TypesCard({ card, title, ticketLimit, issued }: { card: CardOwner; title: string; ticketLimit: number | null; issued: number }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<TicketType | "new" | null>(null);
   const { data: types = [], isLoading } = useQuery({
-    queryKey: ["ticket-types", event.id],
-    queryFn: () => listTicketTypes(event.id).then((r) => r.data ?? []),
+    queryKey: ["ticket-types", card.owner.id],
+    queryFn: () => listTypes(card.owner).then((r) => r.data ?? []),
   });
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["ticket-types", event.id] });
-    refreshEvent(qc, event.id);
-  };
+  const refresh = () => card.refresh(qc);
 
   const toggle = async (t: TicketType) => {
     try {
-      await updateTicketType(event.id, t.id, { isActive: !t.isActive });
+      await updateType(card.owner, t.id, { isActive: !t.isActive });
       toast.success(t.isActive ? `${t.name} turned off.` : `${t.name} is on sale again.`);
       refresh();
     } catch {
@@ -196,7 +240,7 @@ export function TicketTypesCard({ event, issued = event.ticketCount }: { event: 
   const remove = async (t: TicketType) => {
     if (!(await confirm({ title: `Delete ${t.name}?`, confirmLabel: "Delete", danger: true }))) return;
     try {
-      await deleteTicketType(event.id, t.id);
+      await deleteType(card.owner, t.id);
       toast.success(`${t.name} deleted.`);
       refresh();
     } catch {
@@ -207,15 +251,15 @@ export function TicketTypesCard({ event, issued = event.ticketCount }: { event: 
   const typeTotal = types.every((t) => t.capacity !== null) ? types.reduce((s, t) => s + (t.capacity ?? 0), 0) : null;
 
   // What can still be issued: each type's own quantity, and the event's total, whichever runs out first.
-  const eventLeft = event.ticketLimit !== null ? Math.max(event.ticketLimit - issued, 0) : null;
+  const eventLeft = ticketLimit !== null ? Math.max(ticketLimit - issued, 0) : null;
   const leftOf = (t: TicketType) => minLeft(t.remaining, eventLeft);
-  const totalLeft = ticketsLeft(types, event.ticketLimit, issued);
+  const totalLeft = ticketsLeft(types, ticketLimit, issued);
   const revenue = types.reduce((n, t) => n + t.revenue, 0);
 
   return (
     <Card>
       <CardHeader className="flex-wrap">
-        <CardTitle>Ticket types</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <Button onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> Add ticket type
         </Button>
@@ -228,7 +272,7 @@ export function TicketTypesCard({ event, issued = event.ticketCount }: { event: 
         <div className="divide-y border-t">
           {types.map((t) => (
             <div key={t.id} className={cn("flex flex-wrap items-start gap-4 px-5 py-4 sm:px-6", !t.isActive && "opacity-60")}>
-              <span className="mt-1 h-5 w-5 shrink-0 rounded-full" style={{ background: t.color ?? event.ticketColor }} />
+              <span className="mt-1 h-5 w-5 shrink-0 rounded-full" style={{ background: t.color ?? card.ticketColor }} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-foreground">{t.name}</span>
@@ -286,12 +330,12 @@ export function TicketTypesCard({ event, issued = event.ticketCount }: { event: 
           </div>
         </div>
       )}
-      {event.ticketLimit !== null && typeTotal !== null && typeTotal > event.ticketLimit && (
+      {ticketLimit !== null && typeTotal !== null && typeTotal > ticketLimit && (
         <p className="border-t px-5 py-3 text-xs text-warning">
-          Ticket types add up to {typeTotal.toLocaleString()}, more than the event's total of {event.ticketLimit.toLocaleString()}. Issuing stops at {event.ticketLimit.toLocaleString()}.
+          Ticket types add up to {typeTotal.toLocaleString()}, more than the event's total of {ticketLimit.toLocaleString()}. Issuing stops at {ticketLimit.toLocaleString()}.
         </p>
       )}
-      {editing && <TicketTypeModal event={event} type={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <TicketTypeModal card={card} type={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </Card>
   );
 }

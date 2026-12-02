@@ -48,6 +48,10 @@ export interface EventSummary {
   city: string | null;
   country: string | null;
   category: string | null;
+  /** Sports events: the sport (GET /admin/sports). */
+  sportId: string | null;
+  /** The season it belongs to: its season tickets get in here too. */
+  seasonId: string | null;
   organizerName: string | null;
   isFeatured: boolean;
   isListed: boolean;
@@ -133,7 +137,10 @@ export interface EventStats {
 
 export interface TicketType {
   id: string;
-  eventId: string;
+  /** null for season tickets */
+  eventId: string | null;
+  /** Season tickets: the season it's sold for */
+  seasonId: string | null;
   name: string;
   price: number;
   currency: string;
@@ -143,6 +150,7 @@ export interface TicketType {
   /** null = the event's ticket colour */
   color: string | null;
   isActive: boolean;
+  /** Season tickets: one per QR code, however many events */
   issued: number;
   /** Non-void complimentary tickets (part of `issued`) */
   complimentary: number;
@@ -167,6 +175,8 @@ export interface EventDetailsInput {
   city: string | null;
   country: string | null;
   category: string | null;
+  sportId: string | null;
+  seasonId: string | null;
   organizerName: string | null;
   isFeatured: boolean;
   isListed: boolean;
@@ -177,8 +187,12 @@ export type OrderStatus = "pending" | "paid" | "free" | "failed" | "expired" | "
 /** A purchase on the GatePass site (Mobile Money through MVend, or free tickets). */
 export interface Order {
   code: string;
-  eventId: string;
+  /** null for season tickets */
+  eventId: string | null;
+  /** The event's name, or the season's */
   eventName: string;
+  seasonId: string | null;
+  events?: Array<{ id: string; name: string; startsAt: string; venue: string }>;
   status: OrderStatus;
   amount: number;
   currency: string;
@@ -238,7 +252,7 @@ export const changeOwnPassword = (currentPassword: string, newPassword: string) 
 export const getOverview = () => api.get<Overview>("/admin/overview");
 
 /** Transactions. Quiet: the server answers 404 until online payments are switched on. */
-export const listOrders = (params: { status?: OrderStatus; eventId?: string; limit?: number; offset?: number }) =>
+export const listOrders = (params: { status?: OrderStatus; eventId?: string; seasonId?: string; limit?: number; offset?: number }) =>
   api.get<{ orders: Order[]; total: number }>("/admin/orders", params, { quiet: true });
 
 // --- Staff ---
@@ -302,13 +316,77 @@ export const resetTicket = (code: string) => api.put<Ticket>(`/admin/tickets/${e
 export const listScans = (eventId: string, params: { outcome?: string; limit: number; offset: number }) =>
   api.get<ScanLog[]>(`/admin/events/${eventId}/scans`, params);
 
-// --- Ticket types ---
-export const listTicketTypes = (eventId: string) => api.get<TicketType[]>(`/admin/events/${eventId}/ticket-types`);
-export const createTicketType = (eventId: string, body: TicketTypeInput) =>
-  api.post<TicketType>(`/admin/events/${eventId}/ticket-types`, body);
-export const updateTicketType = (eventId: string, typeId: string, body: Partial<TicketTypeInput & { isActive: boolean }>) =>
-  api.put<TicketType>(`/admin/events/${eventId}/ticket-types/${typeId}`, body);
-export const deleteTicketType = (eventId: string, typeId: string) => api.del(`/admin/events/${eventId}/ticket-types/${typeId}`);
+// --- Ticket types (an event's, or a season's: season tickets) ---
+export type TypesOwner = { kind: "event" | "season"; id: string };
+const typesPath = (o: TypesOwner) => `/admin/${o.kind === "event" ? "events" : "seasons"}/${o.id}/ticket-types`;
+export const listTypes = (o: TypesOwner) => api.get<TicketType[]>(typesPath(o));
+export const createType = (o: TypesOwner, body: TicketTypeInput) => api.post<TicketType>(typesPath(o), body);
+export const updateType = (o: TypesOwner, typeId: string, body: Partial<TicketTypeInput & { isActive: boolean }>) =>
+  api.put<TicketType>(`${typesPath(o)}/${typeId}`, body);
+export const deleteType = (o: TypesOwner, typeId: string) => api.del(`${typesPath(o)}/${typeId}`);
+export const listTicketTypes = (eventId: string) => listTypes({ kind: "event", id: eventId });
+
+// --- Sports (the GatePass site's Sports section) ---
+export interface Sport {
+  id: string;
+  name: string;
+  /** Hidden sports stay on their events but aren't offered or shown as filters. */
+  isActive: boolean;
+  eventCount: number;
+  seasonCount: number;
+}
+export const listSports = () => api.get<Sport[]>("/admin/sports");
+export const createSport = (name: string) => api.post<Sport>("/admin/sports", { name });
+export const updateSport = (sportId: string, body: Partial<{ name: string; isActive: boolean }>) => api.put<Sport>(`/admin/sports/${sportId}`, body);
+/** 409 when events or seasons use it (hide it instead). */
+export const deleteSport = (sportId: string) => api.del(`/admin/sports/${sportId}`);
+
+// --- Seasons (events sold together with season tickets) ---
+export interface SeasonEvent {
+  id: string;
+  name: string;
+  startsAt: string;
+  endsAt: string | null;
+  venue: string;
+  city: string | null;
+  ended: boolean;
+}
+export interface Season {
+  id: string;
+  name: string;
+  sportId: string | null;
+  sport: string | null;
+  country: string | null;
+  description: string | null;
+  bannerId: string | null;
+  organizerName: string | null;
+  isFeatured: boolean;
+  isListed: boolean;
+  isActive: boolean;
+  events: SeasonEvent[];
+  /** Season tickets sold (QR codes, not voided) and their value. */
+  sold: number;
+  revenue: number;
+  currency: string;
+  createdAt: string;
+}
+export type SeasonInput = {
+  name: string;
+  sportId: string;
+  country: string;
+  description: string | null;
+  bannerId: string | null;
+  organizerName: string | null;
+  isFeatured: boolean;
+  isListed: boolean;
+  isActive: boolean;
+};
+export const listSeasons = () => api.get<Season[]>("/admin/seasons");
+export const getSeason = (seasonId: string) => api.get<Season>(`/admin/seasons/${seasonId}`);
+export const createSeason = (body: Pick<SeasonInput, "name" | "sportId" | "country">) => api.post<Season>("/admin/seasons", body);
+export const updateSeason = (seasonId: string, body: Partial<SeasonInput>) => api.put<Season>(`/admin/seasons/${seasonId}`, body);
+/** 409 once season tickets were bought (turn it off instead). */
+export const deleteSeason = (seasonId: string) => api.del(`/admin/seasons/${seasonId}`);
 
 // --- Images (event banners, ticket artwork) ---
 /** `purpose: "banner"`: the server checks it is 16:9 and at least 1200 × 675. */

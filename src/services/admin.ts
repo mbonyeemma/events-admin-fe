@@ -383,7 +383,8 @@ export type SeasonInput = {
 };
 export const listSeasons = () => api.get<Season[]>("/admin/seasons");
 export const getSeason = (seasonId: string) => api.get<Season>(`/admin/seasons/${seasonId}`);
-export const createSeason = (body: Pick<SeasonInput, "name" | "sportId" | "country">) => api.post<Season>("/admin/seasons", body);
+export const createSeason = (body: Pick<SeasonInput, "name" | "sportId" | "country"> & Partial<Pick<SeasonInput, "organizerName">>) =>
+  api.post<Season>("/admin/seasons", body);
 export const updateSeason = (seasonId: string, body: Partial<SeasonInput>) => api.put<Season>(`/admin/seasons/${seasonId}`, body);
 /** 409 once season tickets were bought (turn it off instead). */
 export const deleteSeason = (seasonId: string) => api.del(`/admin/seasons/${seasonId}`);

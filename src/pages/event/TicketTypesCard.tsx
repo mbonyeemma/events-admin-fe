@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  CardDescription,
   CardHeader,
   CardTitle,
   EmptyState,
@@ -191,7 +192,7 @@ function Left({ n }: { n: number | null }) {
 }
 
 /** Ticket types with what's left of each. `issued`: the event's tickets issued (not void), for its total. */
-export function TicketTypesCard({ event, issued = event.ticketCount }: { event: EventSummary; issued?: number }) {
+export function TicketTypesCard({ event, issued = event.ticketCount, title = "Ticket types" }: { event: EventSummary; issued?: number; title?: string }) {
   const card: CardOwner = {
     owner: { kind: "event", id: event.id },
     ticketColor: event.ticketColor,
@@ -199,11 +200,14 @@ export function TicketTypesCard({ event, issued = event.ticketCount }: { event: 
     presets: PRESETS,
     refresh: (qc) => refreshEvent(qc, event.id),
   };
-  return <TypesCard card={card} title="Ticket types" ticketLimit={event.ticketLimit} issued={issued} />;
+  return <TypesCard card={card} title={title} ticketLimit={event.ticketLimit} issued={issued} />;
 }
 
-/** A season's season tickets: one QR code each, in once at each of its events. */
-export function SeasonTicketsCard({ season }: { season: Season }) {
+/**
+ * A season's season tickets: one QR code each, in once at each of its events. `openNew` opens
+ * "Add ticket type" straight away (a season just made for one).
+ */
+export function SeasonTicketsCard({ season, description, openNew }: { season: Season; description?: ReactNode; openNew?: boolean }) {
   const card: CardOwner = {
     owner: { kind: "season", id: season.id },
     ticketColor: "#1E0A3C",
@@ -213,13 +217,29 @@ export function SeasonTicketsCard({ season }: { season: Season }) {
       for (const key of [["ticket-types", season.id], ["season", season.id], ["seasons"]]) qc.invalidateQueries({ queryKey: key });
     },
   };
-  return <TypesCard card={card} title="Season tickets" ticketLimit={null} issued={season.sold} />;
+  return <TypesCard card={card} title="Season tickets" addLabel="Add season ticket" description={description} openNew={openNew} ticketLimit={null} issued={season.sold} />;
 }
 
-function TypesCard({ card, title, ticketLimit, issued }: { card: CardOwner; title: string; ticketLimit: number | null; issued: number }) {
+function TypesCard({
+  card,
+  title,
+  addLabel = "Add ticket type",
+  description,
+  openNew,
+  ticketLimit,
+  issued,
+}: {
+  card: CardOwner;
+  title: string;
+  addLabel?: string;
+  description?: ReactNode;
+  openNew?: boolean;
+  ticketLimit: number | null;
+  issued: number;
+}) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const [editing, setEditing] = useState<TicketType | "new" | null>(null);
+  const [editing, setEditing] = useState<TicketType | "new" | null>(openNew ? "new" : null);
   const { data: types = [], isLoading } = useQuery({
     queryKey: ["ticket-types", card.owner.id],
     queryFn: () => listTypes(card.owner).then((r) => r.data ?? []),
@@ -259,9 +279,12 @@ function TypesCard({ card, title, ticketLimit, issued }: { card: CardOwner; titl
   return (
     <Card>
       <CardHeader className="flex-wrap">
-        <CardTitle>{title}</CardTitle>
+        <div className="min-w-0">
+          <CardTitle>{title}</CardTitle>
+          {description && <CardDescription className="mt-1.5">{description}</CardDescription>}
+        </div>
         <Button onClick={() => setEditing("new")}>
-          <Plus className="h-4 w-4" /> Add ticket type
+          <Plus className="h-4 w-4" /> {addLabel}
         </Button>
       </CardHeader>
       {isLoading ? (

@@ -266,9 +266,8 @@ export default function Seasons() {
   return (
     <div>
       <PageHeader
-        kicker="Sports"
-        title="Seasons"
-        description="Events sold together, with season tickets. Single tickets stay on each event."
+        title="Sports"
+        description="Seasons are events sold together, with one season ticket. Single tickets stay on each event."
         action={
           <Button className="rounded-full px-5" onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> New season

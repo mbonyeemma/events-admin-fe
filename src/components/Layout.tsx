@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 const nav = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/events", label: "Events", icon: CalendarDays },
-  { to: "/seasons", label: "Seasons", icon: Trophy },
+  { to: "/seasons", label: "Sports", icon: Trophy },
   { to: "/team", label: "Team", icon: Users },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/settings", label: "Settings", icon: Settings },

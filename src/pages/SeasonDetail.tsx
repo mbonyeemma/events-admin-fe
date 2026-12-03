@@ -289,7 +289,7 @@ export default function SeasonDetail() {
   return (
     <div>
       <Link to="/seasons" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> Seasons
+        <ArrowLeft className="h-4 w-4" /> Sports
       </Link>
       <PageHeader
         kicker={seasonWhere(season)}

@@ -9,7 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { RecoveryCodes } from "@/pages/Login";
 import { ApiError } from "@/lib/api";
 import { changeOwnPassword, renewRecoveryCodes, resetTwoFactor, twoFactorStatus } from "@/services/admin";
-import { formatDate, formatPhone } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 
 /** New recovery codes: confirm with a code from the app, then show them once. */
 function NewCodesModal({ onClose }: { onClose: () => void }) {
@@ -201,14 +201,14 @@ export default function Settings() {
                 <Avatar name={admin?.name ?? ""} className="h-14 w-14 text-base" />
                 <div className="min-w-0">
                   <p className="truncate font-display text-xl font-bold text-foreground">{admin?.name}</p>
-                  <p className="text-sm text-muted-foreground">{formatPhone(admin?.phone)}</p>
+                  <p className="truncate text-sm text-muted-foreground">{admin?.email}</p>
                 </div>
               </div>
               <div className="mt-5 flex items-center justify-between border-t pt-4 text-sm">
                 <span className="text-muted-foreground">Role</span>
                 <Badge variant="solid">Admin</Badge>
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">To change your name or phone number, ask another admin to edit you under Team.</p>
+              <p className="mt-3 text-xs text-muted-foreground">To change your name or email, ask another admin to edit you under Team.</p>
             </CardContent>
           </Card>
           <Card>

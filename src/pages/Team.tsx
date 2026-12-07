@@ -73,11 +73,13 @@ function StaffFormModal({
   open,
   onClose,
   onCreated,
+  onResetTwoStep,
 }: {
   staff: Staff | null;
   open: boolean;
   onClose: () => void;
   onCreated: (c: { name: string; phone: string; password: string }) => void;
+  onResetTwoStep?: (s: Staff) => void;
 }) {
   const qc = useQueryClient();
   const editing = !!staff;
@@ -154,6 +156,19 @@ function StaffFormModal({
             <option value="admin">Admin</option>
           </Select>
         </Field>
+        {staff?.role === "admin" && onResetTwoStep && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3">
+            <div className="text-sm">
+              <div className="font-semibold text-foreground">2-step sign-in</div>
+              <div className="text-muted-foreground">{staff.twoFactorSince ? `On since ${formatDate(staff.twoFactorSince)}` : "Set up at their next sign-in"}</div>
+            </div>
+            {staff.twoFactorSince && (
+              <Button variant="outline" size="sm" className="text-destructive" onClick={() => onResetTwoStep(staff)}>
+                <ShieldOff className="h-4 w-4" /> Reset
+              </Button>
+            )}
+          </div>
+        )}
         {!editing && (
           <Field label="Password" hint="You'll see it once more after creating the account, to share it.">
             <div className="flex gap-2">
@@ -279,13 +294,15 @@ export default function Team() {
       confirmLabel: "Reset",
       danger: true,
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
       await resetTwoFactor(s.staffId);
       toast.success(`${s.name} sets up 2-step sign-in again at their next sign-in.`);
       qc.invalidateQueries({ queryKey: ["staff"] });
+      return true;
     } catch {
       /* toast shown */
+      return false;
     }
   };
 
@@ -456,7 +473,19 @@ export default function Team() {
                       {s.role !== "admin" ? (
                         <span className="text-muted-foreground">—</span>
                       ) : s.twoFactorSince ? (
-                        <Badge variant="success">On</Badge>
+                        <span className="flex items-center gap-2 whitespace-nowrap">
+                          <Badge variant="success">On</Badge>
+                          {!me && (
+                            <button
+                              type="button"
+                              className="text-xs font-semibold text-destructive hover:underline"
+                              aria-label={`Reset 2-step sign-in for ${s.name}`}
+                              onClick={() => resetTwoStep(s)}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </span>
                       ) : (
                         <Badge variant="warning">At next sign-in</Badge>
                       )}
@@ -474,18 +503,6 @@ export default function Team() {
                         <Button variant="ghost" size="icon" title="Reset password" aria-label={`Reset password for ${s.name}`} onClick={() => resetPassword(s)}>
                           <KeyRound className="h-4 w-4" />
                         </Button>
-                        {s.role === "admin" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title={s.twoFactorSince ? "Reset 2-step sign-in (lost phone)" : "2-step sign-in not set up yet"}
-                            aria-label={`Reset 2-step sign-in for ${s.name}`}
-                            disabled={!s.twoFactorSince}
-                            onClick={() => resetTwoStep(s)}
-                          >
-                            <ShieldOff className="h-4 w-4" />
-                          </Button>
-                        )}
                         <Button
                           variant="ghost"
                           size="icon"
@@ -519,7 +536,16 @@ export default function Team() {
       </Card>
 
       {creating && <StaffFormModal staff={null} open onClose={() => setCreating(false)} onCreated={setCreds} />}
-      {editing && <StaffFormModal key={editing.staffId} staff={editing} open onClose={() => setEditing(null)} onCreated={setCreds} />}
+      {editing && (
+        <StaffFormModal
+          key={editing.staffId}
+          staff={editing}
+          open
+          onClose={() => setEditing(null)}
+          onCreated={setCreds}
+          onResetTwoStep={editing.staffId === admin?.staffId ? undefined : (s) => resetTwoStep(s).then((done) => done && setEditing(null))}
+        />
+      )}
       <AssignmentsModal staff={viewing} onClose={() => setViewing(null)} />
       <CredentialsModal creds={creds} onClose={() => setCreds(null)} />
     </div>

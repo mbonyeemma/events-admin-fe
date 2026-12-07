@@ -1,11 +1,12 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { clearToken, getToken, setToken } from "@/lib/api";
-import { login as loginApi, type Staff } from "@/services/admin";
+import type { AdminSignedIn, Staff } from "@/services/admin";
 
 interface AuthState {
   admin: Staff | null;
   isAuthenticated: boolean;
-  login: (phone: string, password: string) => Promise<void>;
+  /** Keeps the session from a finished sign-in (password and authenticator code). */
+  signIn: (data: AdminSignedIn) => void;
   logout: () => void;
 }
 
@@ -35,13 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       admin,
       isAuthenticated: !!admin && !!getToken(),
-      login: async (phone, password) => {
-        const res = await loginApi(phone, password);
-        const data = res.data!;
-        // Ticket checkers use the mobile app; only admins manage events here.
-        if (data.staff.role !== "admin") {
-          throw new Error("This account is a ticket checker. Use the GatePass app to scan tickets.");
-        }
+      signIn: (data) => {
         setToken(data.token);
         localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...data.staff, expiresAt: data.expiresAt }));
         setAdmin(data.staff);

@@ -1,12 +1,138 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { KeyRound, LogOut } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/Layout";
-import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Modal, useConfirm } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import { changeOwnPassword } from "@/services/admin";
-import { formatPhone } from "@/lib/utils";
+import { RecoveryCodes } from "@/pages/Login";
+import { ApiError } from "@/lib/api";
+import { changeOwnPassword, renewRecoveryCodes, resetTwoFactor, twoFactorStatus } from "@/services/admin";
+import { formatDate, formatPhone } from "@/lib/utils";
+
+/** New recovery codes: confirm with a code from the app, then show them once. */
+function NewCodesModal({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await renewRecoveryCodes(code);
+      setCodes(res.data!.recoveryCodes);
+      qc.invalidateQueries({ queryKey: ["two-factor"] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't make new codes.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={codes ? "Save these codes" : "New recovery codes"}
+      description={codes ? "The old ones no longer work. These won't be shown again." : "The old ones stop working."}
+      size="sm"
+      footer={
+        codes ? (
+          <Button onClick={onClose}>I've saved them</Button>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={submit} loading={saving} disabled={code.length !== 6}>
+              Make new codes
+            </Button>
+          </>
+        )
+      }
+    >
+      {codes ? (
+        <RecoveryCodes codes={codes} />
+      ) : (
+        <Field label="Code from your authenticator app" error={error ?? undefined}>
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            className="text-center font-mono text-lg tracking-[0.3em]"
+            placeholder="000000"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            onKeyDown={(e) => e.key === "Enter" && code.length === 6 && submit()}
+            autoFocus
+          />
+        </Field>
+      )}
+    </Modal>
+  );
+}
+
+/** The signed-in admin's 2-step sign-in: since when, recovery codes, moving to a new phone. */
+function TwoFactorCard() {
+  const { admin, logout } = useAuth();
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const [renewing, setRenewing] = useState(false);
+  const { data } = useQuery({ queryKey: ["two-factor"], queryFn: () => twoFactorStatus().then((r) => r.data!) });
+
+  const moveToNewPhone = async () => {
+    const ok = await confirm({
+      title: "Move to a new phone?",
+      message: "You're signed out, then you scan a new QR code with the new phone. The old phone's codes and your recovery codes stop working.",
+      confirmLabel: "Sign out and set up",
+    });
+    if (!ok || !admin) return;
+    try {
+      await resetTwoFactor(admin.staffId);
+      logout();
+      navigate("/login");
+    } catch {
+      /* toast shown */
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-faint" /> 2-step sign-in
+        </CardTitle>
+        <Badge variant="success">On</Badge>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="divide-y text-sm">
+          <div className="flex justify-between py-2.5">
+            <span className="text-muted-foreground">Authenticator app</span>
+            <span className="font-medium text-foreground">{data?.since ? `Since ${formatDate(data.since)}` : "—"}</span>
+          </div>
+          <div className="flex justify-between py-2.5">
+            <span className="text-muted-foreground">Recovery codes</span>
+            <span className={data && data.recoveryCodesLeft <= 2 ? "font-semibold text-destructive" : "font-medium text-foreground"}>
+              {data ? `${data.recoveryCodesLeft} left` : "—"}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setRenewing(true)}>
+            New recovery codes
+          </Button>
+          <Button variant="outline" onClick={moveToNewPhone}>
+            Move to a new phone
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Lost your phone and your codes? Another admin can reset it under Team.</p>
+      </CardContent>
+      {renewing && <NewCodesModal onClose={() => setRenewing(false)} />}
+    </Card>
+  );
+}
 
 /** The signed-in admin's account: details, password and signing out. */
 export default function Settings() {
@@ -41,6 +167,8 @@ export default function Settings() {
       <PageHeader kicker="Your account" title="Settings" />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
+        <div className="space-y-4 lg:space-y-6">
+        <TwoFactorCard />
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -64,6 +192,7 @@ export default function Settings() {
             </form>
           </CardContent>
         </Card>
+        </div>
 
         <div className="space-y-4">
           <Card>

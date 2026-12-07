@@ -145,7 +145,7 @@ export default function Events() {
             { value: "upcoming", label: "Upcoming" },
             { value: "past", label: "Past" },
             { value: "all", label: "All" },
-            ...(waiting ? [{ value: "waiting" as const, label: `Waiting for approval ${waiting}` }] : []),
+            ...(waiting ? [{ value: "waiting" as const, label: `Waiting for approval (${waiting})` }] : []),
           ]}
         />
         <div className="relative w-full sm:w-72">

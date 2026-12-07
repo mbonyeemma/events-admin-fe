@@ -2,12 +2,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Power } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Badge, Button, Table, TBody, TD, TH, THead, TR, useConfirm } from "@/components/ui";
-import { formatDateTime, formatPhone } from "@/lib/utils";
+import { formatDate, formatDateTime, formatPhone } from "@/lib/utils";
 import { listAccounts, setAccountActive, type AdminAccount } from "@/services/admin";
 
 /** Organisers: GatePass site accounts that post events. */
 export const useOrganisers = () =>
   useQuery({ queryKey: ["accounts", "organizer"], queryFn: () => listAccounts("organizer").then((r) => r.data ?? []) });
+
+/** Buyers: GatePass site accounts that buy tickets. */
+export const useBuyers = () =>
+  useQuery({ queryKey: ["accounts", "attendee"], queryFn: () => listAccounts("attendee").then((r) => r.data ?? []) });
 
 /** Search by name, organisation, email or phone. */
 export function matchAccount(a: AdminAccount, search: string): boolean {
@@ -24,6 +28,12 @@ export function matchAccount(a: AdminAccount, search: string): boolean {
 
 /** Organisers table. `manage`: with close / reopen. */
 export function OrganisersTable({ accounts, manage }: { accounts: AdminAccount[]; manage?: boolean }) {
+  return <AccountsTable accounts={accounts} manage={manage} kind="organizer" />;
+}
+
+/** GatePass site accounts: organisers (with their events and team) or buyers. `manage`: with close / reopen. */
+export function AccountsTable({ accounts, manage, kind }: { accounts: AdminAccount[]; manage?: boolean; kind: AdminAccount["role"] }) {
+  const organisers = kind === "organizer";
   const qc = useQueryClient();
   const confirm = useConfirm();
 
@@ -51,11 +61,12 @@ export function OrganisersTable({ accounts, manage }: { accounts: AdminAccount[]
     <Table>
       <THead>
         <TR>
-          <TH>Organiser</TH>
+          <TH>{organisers ? "Organiser" : "Buyer"}</TH>
           <TH>Email</TH>
           <TH>Phone</TH>
-          <TH className="text-right">Events</TH>
-          <TH className="text-right">Team</TH>
+          {organisers && <TH className="text-right">Events</TH>}
+          {organisers && <TH className="text-right">Team</TH>}
+          {!organisers && <TH className="hidden lg:table-cell">Joined</TH>}
           <TH className="hidden xl:table-cell">Last sign-in</TH>
           <TH>Status</TH>
           {manage && <TH />}
@@ -75,8 +86,9 @@ export function OrganisersTable({ accounts, manage }: { accounts: AdminAccount[]
             </TD>
             <TD className="text-sm">{a.email ?? "—"}</TD>
             <TD className="whitespace-nowrap font-mono text-xs">{formatPhone(a.phone)}</TD>
-            <TD className="text-right font-semibold tabular-nums text-foreground">{a.eventCount}</TD>
-            <TD className="text-right tabular-nums">{a.teamCount}</TD>
+            {organisers && <TD className="text-right font-semibold tabular-nums text-foreground">{a.eventCount}</TD>}
+            {organisers && <TD className="text-right tabular-nums">{a.teamCount}</TD>}
+            {!organisers && <TD className="hidden whitespace-nowrap text-xs text-muted-foreground lg:table-cell">{formatDate(a.createdAt)}</TD>}
             <TD className="hidden whitespace-nowrap text-xs text-muted-foreground xl:table-cell">{a.lastLoginAt ? formatDateTime(a.lastLoginAt) : "Never"}</TD>
             <TD>{a.isActive ? <Badge variant="success">Active</Badge> : <Badge variant="muted">Closed</Badge>}</TD>
             {manage && (

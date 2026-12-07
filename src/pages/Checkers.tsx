@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { CalendarDays, KeyRound, Pencil, Power, RefreshCw, Search, Store, Trash2, UserPlus, Users } from "lucide-react";
+import { CalendarDays, KeyRound, Pencil, Power, RefreshCw, Search, ShieldOff, Store, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/Layout";
 import {
@@ -19,6 +19,7 @@ import {
   Segmented,
   Select,
   Table,
+  Tabs,
   TBody,
   TD,
   TH,
@@ -27,13 +28,19 @@ import {
   useConfirm,
 } from "@/components/ui";
 import { RoleBadge } from "@/components/StatusBadges";
-import { matchAccount, OrganisersTable, useOrganisers } from "@/components/Organisers";
+import { AccountsTable, matchAccount, useBuyers, useOrganisers } from "@/components/Organisers";
 import { useAuth } from "@/contexts/AuthContext";
 import { eventPhase, formatDate, formatDateTime, formatPhone, formatTime, generatePassword } from "@/lib/utils";
-import { createStaff, deleteStaff, listStaff, listStaffEvents, unassignStaff, updateStaff, type Role, type Staff } from "@/services/admin";
+import { createStaff, deleteStaff, listStaff, listStaffEvents, resetTwoFactor, unassignStaff, updateStaff, type Role, type Staff } from "@/services/admin";
 import { ApiError } from "@/lib/api";
 
-type RoleFilter = "all" | "ticket_checker" | "admin" | "organiser";
+/** My team: GatePass's own people (admins, ticket checkers). External users: accounts on the GatePass site. */
+type Group = "team" | "external";
+type TeamFilter = "all" | "admin" | "ticket_checker";
+type ExternalFilter = "organizer" | "attendee";
+
+/** "Organisers (2)": the count in brackets once it's known. */
+const counted = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${n.toLocaleString()})`);
 
 /** Shown once after creating an account or resetting a password. */
 function CredentialsModal({ creds, onClose }: { creds: { name: string; phone: string; password: string } | null; onClose: () => void }) {
@@ -243,7 +250,13 @@ export default function Checkers() {
   const confirm = useConfirm();
   const { admin } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [role, setRole] = useState<RoleFilter>(() => (params.get("role") === "organiser" ? "organiser" : "all"));
+  // ?role=admin | ticket_checker (my team) · organiser | buyer (external users); old links used ?role=organiser.
+  const roleParam = params.get("role");
+  const external: ExternalFilter | null =
+    roleParam === "organiser" || roleParam === "organizer" ? "organizer" : roleParam === "buyer" || roleParam === "attendee" ? "attendee" : params.get("view") === "external" ? "organizer" : null;
+  const group: Group = external ? "external" : "team";
+  const role: TeamFilter = roleParam === "admin" || roleParam === "ticket_checker" ? roleParam : "all";
+  const setFilter = (next: string | null) => setParams(next ? { role: next } : {}, { replace: true });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Staff | null>(null);
   const [viewing, setViewing] = useState<Staff | null>(null);
@@ -253,7 +266,10 @@ export default function Checkers() {
 
   const { data, isLoading, isError } = useQuery({ queryKey: ["staff"], queryFn: () => listStaff().then((r) => r.data ?? []) });
   const organisers = useOrganisers();
-  const organiserRows = useMemo(() => (organisers.data ?? []).filter((a) => matchAccount(a, search)), [organisers.data, search]);
+  const buyers = useBuyers();
+  const accounts = external === "attendee" ? buyers : organisers;
+  const accountRows = useMemo(() => (accounts.data ?? []).filter((a) => matchAccount(a, search)), [accounts.data, search]);
+  const externalCount = organisers.data && buyers.data ? organisers.data.length + buyers.data.length : undefined;
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -269,6 +285,23 @@ export default function Checkers() {
     const list = data ?? [];
     return { checkers: list.filter((s) => s.role === "ticket_checker").length, admins: list.filter((s) => s.role === "admin").length };
   }, [data]);
+
+  const resetTwoStep = async (s: Staff) => {
+    const ok = await confirm({
+      title: `Reset ${s.name}'s 2-step sign-in?`,
+      message: "For a lost or new phone. Their authenticator codes and recovery codes stop working; they scan a new QR code at their next sign-in.",
+      confirmLabel: "Reset",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await resetTwoFactor(s.staffId);
+      toast.success(`${s.name} sets up 2-step sign-in again at their next sign-in.`);
+      qc.invalidateQueries({ queryKey: ["staff"] });
+    } catch {
+      /* toast shown */
+    }
+  };
 
   const resetPassword = async (s: Staff) => {
     const ok = await confirm({
@@ -347,23 +380,48 @@ export default function Checkers() {
       <PageHeader
         title="Team"
         action={
-          <Button className="rounded-full px-5" onClick={() => setCreating(true)}>
-            <UserPlus className="h-4 w-4" /> Add member
-          </Button>
+          group === "team" ? (
+            <Button className="rounded-full px-5" onClick={() => setCreating(true)}>
+              <UserPlus className="h-4 w-4" /> Add member
+            </Button>
+          ) : undefined
         }
       />
 
+      <Tabs<Group>
+        className="mb-2"
+        value={group}
+        onChange={(g) => setFilter(g === "external" ? "organiser" : null)}
+        tabs={[
+          { value: "team", label: "My team", count: data?.length },
+          { value: "external", label: "External users", count: externalCount },
+        ]}
+      />
+      <p className="mb-4 text-sm text-muted-foreground">
+        {group === "team" ? "GatePass staff: admins run this panel, ticket checkers scan at the gate." : "Accounts on the GatePass site: organisers post events, buyers buy tickets."}
+      </p>
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Segmented<RoleFilter>
-          value={role}
-          onChange={setRole}
-          options={[
-            { value: "all", label: `All ${data ? data.length : ""}`.trim() },
-            { value: "admin", label: `Admins ${data ? counts.admins : ""}`.trim() },
-            { value: "ticket_checker", label: `Ticket checkers ${data ? counts.checkers : ""}`.trim() },
-            { value: "organiser", label: `Organisers ${organisers.data ? organisers.data.length : ""}`.trim() },
-          ]}
-        />
+        {group === "team" ? (
+          <Segmented<TeamFilter>
+            value={role}
+            onChange={(r) => setFilter(r === "all" ? null : r)}
+            options={[
+              { value: "all", label: counted("All", data?.length) },
+              { value: "admin", label: counted("Admins", data ? counts.admins : undefined) },
+              { value: "ticket_checker", label: counted("Ticket checkers", data ? counts.checkers : undefined) },
+            ]}
+          />
+        ) : (
+          <Segmented<ExternalFilter>
+            value={external!}
+            onChange={(r) => setFilter(r === "organizer" ? "organiser" : "buyer")}
+            options={[
+              { value: "organizer", label: counted("Organisers", organisers.data?.length) },
+              { value: "attendee", label: counted("Buyers", buyers.data?.length) },
+            ]}
+          />
+        )}
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" placeholder="Search name, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -371,17 +429,17 @@ export default function Checkers() {
       </div>
 
       <Card>
-        {role === "organiser" ? (
-          organisers.isLoading ? (
+        {external ? (
+          accounts.isLoading ? (
             <Loading />
-          ) : organisers.isError ? (
+          ) : accounts.isError ? (
             <div className="p-4">
               <PageError />
             </div>
-          ) : organiserRows.length === 0 ? (
-            <EmptyState icon={Store} title={search ? "No one matches." : "No organisers yet."} />
+          ) : accountRows.length === 0 ? (
+            <EmptyState icon={Store} title={search ? "No one matches." : external === "organizer" ? "No organisers yet." : "No buyers yet."} />
           ) : (
-            <OrganisersTable accounts={organiserRows} manage />
+            <AccountsTable accounts={accountRows} kind={external} manage />
           )
         ) : isLoading ? (
           <Loading />
@@ -409,6 +467,7 @@ export default function Checkers() {
                 <TH>Phone</TH>
                 <TH>Role</TH>
                 <TH className="text-right">Events</TH>
+                <TH>2-step</TH>
                 <TH className="hidden 2xl:table-cell">Last sign-in</TH>
                 <TH>Status</TH>
                 <TH />
@@ -440,6 +499,15 @@ export default function Checkers() {
                         {s.assignmentCount ?? 0}
                       </button>
                     </TD>
+                    <TD title={s.twoFactorSince ? `Since ${formatDate(s.twoFactorSince)}` : undefined}>
+                      {s.role !== "admin" ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : s.twoFactorSince ? (
+                        <Badge variant="success">On</Badge>
+                      ) : (
+                        <Badge variant="warning">At next sign-in</Badge>
+                      )}
+                    </TD>
                     <TD className="hidden whitespace-nowrap text-xs text-muted-foreground 2xl:table-cell">{s.lastLoginAt ? formatDateTime(s.lastLoginAt) : "Never"}</TD>
                     <TD>{s.isActive ? <Badge variant="success">Active</Badge> : <Badge variant="muted">Inactive</Badge>}</TD>
                     <TD>
@@ -453,6 +521,18 @@ export default function Checkers() {
                         <Button variant="ghost" size="icon" title="Reset password" aria-label={`Reset password for ${s.name}`} onClick={() => resetPassword(s)}>
                           <KeyRound className="h-4 w-4" />
                         </Button>
+                        {s.role === "admin" && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title={s.twoFactorSince ? "Reset 2-step sign-in (lost phone)" : "2-step sign-in not set up yet"}
+                            aria-label={`Reset 2-step sign-in for ${s.name}`}
+                            disabled={!s.twoFactorSince}
+                            onClick={() => resetTwoStep(s)}
+                          >
+                            <ShieldOff className="h-4 w-4" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"

@@ -336,9 +336,7 @@ export function Tabs<T extends string>({
             )}
           >
             {t.label}
-            {t.count !== undefined && (
-              <span className={cn("rounded-full px-2 py-0.5 text-xs", active ? "bg-brand text-white" : "bg-accent text-muted-foreground")}>{t.count.toLocaleString()}</span>
-            )}
+            {t.count !== undefined && <span className={cn("font-medium", active ? "text-muted-foreground" : "text-faint")}>({t.count.toLocaleString()})</span>}
           </button>
         );
       })}

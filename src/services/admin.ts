@@ -16,6 +16,8 @@ export interface Staff {
   role: Role;
   isActive: boolean;
   lastLoginAt: string | null;
+  /** Admins: when they set up their authenticator app (null: not yet). */
+  twoFactorSince: string | null;
   assignmentCount?: number;
 }
 
@@ -243,8 +245,28 @@ export interface NewTicket {
 export type CompOptions = { complimentary: true; compNote?: string };
 
 // --- Auth ---
-export const login = (phone: string, password: string) =>
-  api.post<{ token: string; expiresAt: string; staff: Staff }>("/auth/login", { phone, password }, { quiet: true, auth: false });
+// --- Signing in: password, then the authenticator app (set up the first time) ---
+export type AdminLoginStep =
+  | { step: "code"; challengeToken: string }
+  | { step: "setup"; challengeToken: string; secret: string; otpauthUrl: string; qrCode: string };
+export interface AdminSignedIn {
+  token: string;
+  expiresAt: string;
+  staff: Staff;
+  /** Right after setting up: shown once. */
+  recoveryCodes?: string[];
+  /** Signed in with a recovery code: how many are left. */
+  recoveryCodesLeft?: number;
+}
+export const adminLogin = (phone: string, password: string) =>
+  api.post<AdminLoginStep>("/auth/admin/login", { phone, password }, { quiet: true, auth: false });
+export const adminVerify = (challengeToken: string, code: string) =>
+  api.post<AdminSignedIn>("/auth/admin/verify", { challengeToken, code }, { quiet: true, auth: false });
+export const twoFactorStatus = () => api.get<{ since: string | null; recoveryCodesLeft: number }>("/admin/me/two-factor");
+/** Needs a current code from the app; the old recovery codes stop working. */
+export const renewRecoveryCodes = (code: string) => api.post<{ recoveryCodes: string[] }>("/admin/me/two-factor/recovery-codes", { code }, { quiet: true });
+/** Turns an admin's 2-step sign-in off: they set it up again at their next sign-in. */
+export const resetTwoFactor = (staffId: string) => api.del<Staff>(`/admin/staff/${staffId}/two-factor`);
 export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
   api.post("/auth/change-password", { currentPassword, newPassword });
 

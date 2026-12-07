@@ -326,6 +326,25 @@ export const updateType = (o: TypesOwner, typeId: string, body: Partial<TicketTy
 export const deleteType = (o: TypesOwner, typeId: string) => api.del(`${typesPath(o)}/${typeId}`);
 export const listTicketTypes = (eventId: string) => listTypes({ kind: "event", id: eventId });
 
+// --- Categories (the GatePass site's kinds of event, its menu) ---
+export interface Category {
+  id: string;
+  name: string;
+  /** Hidden categories stay on their events but aren't offered or shown on the site's menu. */
+  isActive: boolean;
+  eventCount: number;
+  /** Sports: its events have a sport and seasons, so it can't be deleted. */
+  builtIn: boolean;
+}
+export const listCategories = () => api.get<Category[]>("/admin/categories");
+export const createCategory = (name: string) => api.post<Category>("/admin/categories", { name });
+export const updateCategory = (categoryId: string, body: Partial<{ name: string; isActive: boolean }>) =>
+  api.put<Category>(`/admin/categories/${categoryId}`, body);
+/** Every category's id, in the new order. */
+export const reorderCategories = (ids: string[]) => api.put<Category[]>("/admin/categories/order", { ids });
+/** 409 when events use it, or it's built in (hide it instead). */
+export const deleteCategory = (categoryId: string) => api.del(`/admin/categories/${categoryId}`);
+
 // --- Sports (the GatePass site's Sports section) ---
 export interface Sport {
   id: string;

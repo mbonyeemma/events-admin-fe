@@ -4,7 +4,7 @@ import { Lock, Plus, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select, Switch, Textarea } from "@/components/ui";
 import { ImagePicker } from "@/components/ImagePicker";
 import { EVENT_TYPES, toLocalInput } from "@/lib/utils";
-import { listSeasons, listSports, type EventDetailsInput, type EventSummary } from "@/services/admin";
+import { listCategories, listSeasons, listSports, type EventDetailsInput, type EventSummary } from "@/services/admin";
 
 export interface EventFormValues {
   name: string;
@@ -35,20 +35,8 @@ export interface EventFormValues {
   isListed: boolean;
 }
 
-/** The booking site's kinds of event (same list as the site). */
-export const SITE_CATEGORIES = [
-  ["music", "Music"],
-  ["nightlife", "Nightlife"],
-  ["comedy", "Comedy"],
-  ["festival", "Festivals"],
-  ["sports", "Sports"],
-  ["arts", "Arts & film"],
-  ["food", "Food & drink"],
-  ["conference", "Conferences"],
-  ["faith", "Faith"],
-  ["outdoors", "Outdoors"],
-  ["family", "Family"],
-] as const;
+/** Built in: Sports events have a sport and can be in a season. */
+export const SPORTS_CATEGORY = "sports";
 
 export const emptyEvent = (): EventFormValues => {
   const d = new Date();
@@ -171,7 +159,10 @@ export function EventForm({
     setGate("");
   };
 
-  const isSports = values.category === "sports";
+  const isSports = values.category === SPORTS_CATEGORY;
+  // The admins' categories (Categories page); a hidden one stays on the event that has it.
+  const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: () => listCategories().then((r) => r.data ?? []) });
+  const categoryChoices = categories.filter((c) => c.isActive || c.id === values.category);
   const { data: sports = [] } = useQuery({
     queryKey: ["sports"],
     queryFn: () => listSports().then((r) => r.data ?? []),
@@ -339,14 +330,15 @@ export function EventForm({
         <Field label="Kind of event">
           <Select
             value={values.category}
-            onChange={(e) => set(e.target.value === "sports" ? { category: e.target.value } : { category: e.target.value, sportId: "", seasonId: "" })}
+            onChange={(e) => set(e.target.value === SPORTS_CATEGORY ? { category: e.target.value } : { category: e.target.value, sportId: "", seasonId: "" })}
           >
             <option value="">From the event type</option>
-            {SITE_CATEGORIES.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
+            {categoryChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
+            {values.category && !categoryChoices.some((c) => c.id === values.category) && <option value={values.category}>{values.category}</option>}
           </Select>
         </Field>
         <Field label="Organiser name" hint="Shown to buyers.">

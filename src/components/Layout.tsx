@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { BarChart3, CalendarDays, CalendarPlus, LayoutDashboard, LogOut, Menu, Settings, Trophy, Users, X } from "lucide-react";
+import { BarChart3, CalendarDays, CalendarPlus, LayoutDashboard, LogOut, Menu, Settings, Tags, Trophy, Users, X } from "lucide-react";
 import { cn, formatPhone, initials } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 const nav = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/events", label: "Events", icon: CalendarDays },
+  { to: "/categories", label: "Categories", icon: Tags },
   { to: "/seasons", label: "Sports", icon: Trophy },
   { to: "/team", label: "Team", icon: Users },
   { to: "/reports", label: "Reports", icon: BarChart3 },

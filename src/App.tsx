@@ -11,6 +11,7 @@ import Dashboard from "@/pages/Dashboard";
 import Events from "@/pages/Events";
 import NewEvent from "@/pages/NewEvent";
 import EventDetail from "@/pages/EventDetail";
+import Categories from "@/pages/Categories";
 import Seasons from "@/pages/Seasons";
 import SeasonDetail from "@/pages/SeasonDetail";
 import Checkers from "@/pages/Checkers";
@@ -26,6 +27,7 @@ const routes: Array<[string, JSX.Element]> = [
   ["/events", <Events />],
   ["/events/new", <NewEvent />],
   ["/events/:eventId", <EventDetail />],
+  ["/categories", <Categories />],
   ["/seasons", <Seasons />],
   ["/seasons/:seasonId", <SeasonDetail />],
   ["/team", <Checkers />],

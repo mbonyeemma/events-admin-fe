@@ -271,7 +271,7 @@ function OrganisersReport() {
       <Card className="mt-6">
         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-5 sm:px-6 sm:pt-6">
           <h3 className="text-lg font-bold text-foreground">Organisers</h3>
-          <Link to="/team?role=organiser" className="flex items-center gap-1 text-sm font-semibold text-violet hover:underline">
+          <Link to="/users" className="flex items-center gap-1 text-sm font-semibold text-violet hover:underline">
             Manage <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

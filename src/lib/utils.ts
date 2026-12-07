@@ -237,3 +237,6 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
     img.src = src;
   });
 }
+
+/** "Organisers (2)": the count in brackets once it's known. */
+export const counted = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${n.toLocaleString()})`);

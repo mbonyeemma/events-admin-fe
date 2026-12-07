@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { BarChart3, CalendarDays, CalendarPlus, LayoutDashboard, LogOut, Menu, Settings, Tags, Trophy, Users, X } from "lucide-react";
+import { BarChart3, CalendarDays, CalendarPlus, LayoutDashboard, LogOut, Menu, Settings, Tags, Trophy, UserCog, Users, X } from "lucide-react";
 import { cn, formatPhone, initials } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -9,7 +9,8 @@ const nav = [
   { to: "/events", label: "Events", icon: CalendarDays },
   { to: "/categories", label: "Categories", icon: Tags },
   { to: "/seasons", label: "Sports", icon: Trophy },
-  { to: "/team", label: "Team", icon: Users },
+  { to: "/team", label: "Team", icon: UserCog },
+  { to: "/users", label: "Users", icon: Users },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
@@ -116,7 +117,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="hidden flex-1 lg:block" />
           <span className="hidden text-right leading-tight sm:block">
             <span className="block text-sm font-semibold text-foreground">{admin?.name}</span>
-            <span className="block text-xs text-muted-foreground">{formatPhone(admin?.phone)}</span>
+            <span className="block text-xs text-muted-foreground">{admin?.email ?? formatPhone(admin?.phone)}</span>
           </span>
           <NavLink to="/settings" aria-label="Settings" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white hover:bg-brand-hover">
             {initials(admin?.name ?? "")}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Copy, Download, Lock, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Copy, Download, Lock, Mail, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { BrandMark, BrandName } from "@/components/Layout";
@@ -61,14 +61,14 @@ function Heading({ title, text, onBack }: { title: ReactNode; text?: ReactNode; 
 }
 
 /**
- * Admin sign-in: phone and password, then the code from an authenticator app (Google Authenticator
+ * Admin sign-in: email and password, then the code from an authenticator app (Google Authenticator
  * or similar). The first time, the app is set up from a QR code and recovery codes are shown once.
  */
 export default function Login() {
   const { signIn, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [challenge, setChallenge] = useState<AdminLoginStep | null>(null);
   const [code, setCode] = useState("");
@@ -103,7 +103,7 @@ export default function Login() {
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      const res = await adminLogin(phone, password);
+      const res = await adminLogin(email.trim(), password);
       setChallenge(res.data!);
       setCode("");
       setUseRecovery(false);
@@ -206,17 +206,18 @@ export default function Login() {
       <form onSubmit={submitPassword} className="space-y-5">
         <Heading title="Sign in" text="Admin accounts only." />
         <div className="space-y-1.5">
-          <Label htmlFor="phone">Phone number</Label>
+          <Label htmlFor="email">Email</Label>
           <div className="relative">
-            <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              id="phone"
+              id="email"
               className="h-12 pl-10"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="078 123 4567"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              type="email"
+              inputMode="email"
+              autoComplete="username"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               autoFocus
             />
           </div>
@@ -236,7 +237,7 @@ export default function Login() {
           </div>
         </div>
         {errorBox}
-        <Button type="submit" size="lg" className="w-full rounded-full" loading={loading} disabled={!phone || !password}>
+        <Button type="submit" size="lg" className="w-full rounded-full" loading={loading} disabled={!email.trim() || !password}>
           Continue
         </Button>
       </form>

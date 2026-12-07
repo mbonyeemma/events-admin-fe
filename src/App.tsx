@@ -14,7 +14,8 @@ import EventDetail from "@/pages/EventDetail";
 import Categories from "@/pages/Categories";
 import Seasons from "@/pages/Seasons";
 import SeasonDetail from "@/pages/SeasonDetail";
-import Checkers from "@/pages/Checkers";
+import Team from "@/pages/Team";
+import Users from "@/pages/Users";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 
@@ -30,10 +31,22 @@ const routes: Array<[string, JSX.Element]> = [
   ["/categories", <Categories />],
   ["/seasons", <Seasons />],
   ["/seasons/:seasonId", <SeasonDetail />],
-  ["/team", <Checkers />],
+  ["/team", <TeamOrUsers />],
+  ["/users", <Users />],
   ["/reports", <Reports />],
   ["/settings", <Settings />],
 ];
+
+/** Old links to site accounts (/team?role=organiser, ?role=buyer, ?view=external) now open Users. */
+function TeamOrUsers() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const role = params.get("role");
+  if (role === "organiser" || role === "organizer") return <Navigate to="/users" replace />;
+  if (role === "buyer" || role === "attendee") return <Navigate to="/users?role=buyer" replace />;
+  if (params.get("view") === "external") return <Navigate to="/users" replace />;
+  return <Team />;
+}
 
 /** Old addresses keep working, with their ?query. */
 function Redirect({ to }: { to: string }) {
@@ -61,9 +74,8 @@ export default function App() {
                   }
                 />
               ))}
-              {/* "Ticket checkers", then "Users", is now "Team" */}
+              {/* "Ticket checkers" is now "Team" */}
               <Route path="/checkers" element={<Redirect to="/team" />} />
-              <Route path="/users" element={<Redirect to="/team" />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>

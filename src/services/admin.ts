@@ -258,8 +258,8 @@ export interface AdminSignedIn {
   /** Signed in with a recovery code: how many are left. */
   recoveryCodesLeft?: number;
 }
-export const adminLogin = (phone: string, password: string) =>
-  api.post<AdminLoginStep>("/auth/admin/login", { phone, password }, { quiet: true, auth: false });
+export const adminLogin = (email: string, password: string) =>
+  api.post<AdminLoginStep>("/auth/admin/login", { email, password }, { quiet: true, auth: false });
 export const adminVerify = (challengeToken: string, code: string) =>
   api.post<AdminSignedIn>("/auth/admin/verify", { challengeToken, code }, { quiet: true, auth: false });
 export const twoFactorStatus = () => api.get<{ since: string | null; recoveryCodesLeft: number }>("/admin/me/two-factor");

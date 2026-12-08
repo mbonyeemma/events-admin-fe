@@ -158,21 +158,6 @@ export function parseAmount(text: string): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-export const EVENT_TYPES = [
-  "Concert",
-  "Party",
-  "Festival",
-  "Comedy",
-  "Conference",
-  "Seminar or talk",
-  "Workshop",
-  "Sports",
-  "Exhibition",
-  "Church event",
-  "Gala or dinner",
-  "Other",
-];
-
 export const TICKET_COLORS = ["#1E0A3C", "#7C3AED", "#2563EB", "#0E9F6E", "#C9A227", "#E8590C", "#E03E3E", "#111827"];
 
 /**

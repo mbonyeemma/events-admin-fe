@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Lock, Plus, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select, Switch, Textarea } from "@/components/ui";
 import { ImagePicker } from "@/components/ImagePicker";
-import { EVENT_TYPES, toLocalInput } from "@/lib/utils";
+import { toLocalInput } from "@/lib/utils";
 import { listCategories, listSeasons, listSports, type EventDetailsInput, type EventSummary } from "@/services/admin";
 
 export interface EventFormValues {
@@ -118,6 +118,7 @@ export const bannerMissing = (v: EventFormValues, creating: boolean) => !v.banne
 
 export function validateEvent(v: EventFormValues, creating: boolean): string | null {
   if (!v.name.trim()) return "Give the event a name.";
+  if (creating && !v.category) return "Pick the category.";
   if (!v.venue.trim()) return "Add the venue.";
   if (!v.startsAt || Number.isNaN(new Date(v.startsAt).getTime())) return "Pick the start date and time.";
   if (v.endsAt && new Date(v.endsAt) <= new Date(v.startsAt)) return "The event must end after it starts.";
@@ -131,7 +132,7 @@ export function validateEvent(v: EventFormValues, creating: boolean): string | n
 }
 
 /**
- * The event's details: banner, name, type, location, date and time, ticket limit; on create also gates
+ * The event's details: banner, name, category (from the Categories page), location, date and time, ticket limit; on create also gates
  * and an optional event code. `layout="stack"` (default) is one column, for the event's Settings tab.
  * `layout="page"` lays the same fields out as cards in two columns, for the New event page.
  * `showErrors`: after a failed submit, mark a missing banner (in edit mode it's always marked).
@@ -151,7 +152,6 @@ export function EventForm({
 }) {
   const [gate, setGate] = useState("");
   const set = (patch: Partial<EventFormValues>) => onChange({ ...values, ...patch });
-  const customType = values.eventType !== "" && !EVENT_TYPES.includes(values.eventType);
   const addGate = () => {
     const label = gate.trim();
     if (!label || values.gates.some((g) => g.toLowerCase() === label.toLowerCase())) return;
@@ -163,6 +163,11 @@ export function EventForm({
   // The admins' categories (Categories page); a hidden one stays on the event that has it.
   const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: () => listCategories().then((r) => r.data ?? []) });
   const categoryChoices = categories.filter((c) => c.isActive || c.id === values.category);
+  /** The category also names the event's type (shown on tickets); only Sports keeps a sport and season. */
+  const pickCategory = (id: string) => {
+    const eventType = categoryChoices.find((c) => c.id === id)?.name ?? values.eventType;
+    set(id === SPORTS_CATEGORY ? { category: id, eventType } : { category: id, eventType, sportId: "", seasonId: "" });
+  };
   const { data: sports = [] } = useQuery({
     queryKey: ["sports"],
     queryFn: () => listSports().then((r) => r.data ?? []),
@@ -195,30 +200,44 @@ export function EventForm({
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Event type">
-          <Select
-            value={customType ? "Other" : values.eventType}
-            onChange={(e) => set({ eventType: e.target.value === "Other" ? "Other" : e.target.value })}
-          >
+        <Field label="Category" hint={categories.length ? undefined : "Add categories on the Categories page."}>
+          <Select value={values.category} onChange={(e) => pickCategory(e.target.value)}>
             <option value="">Choose…</option>
-            {EVENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
+            {categoryChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
+            {values.category && !categoryChoices.some((c) => c.id === values.category) && <option value={values.category}>{values.category}</option>}
           </Select>
         </Field>
-        {(values.eventType === "Other" || customType) && (
-          <Field label="Type name">
-            <Input
-              value={values.eventType === "Other" ? "" : values.eventType}
-              onChange={(e) => set({ eventType: e.target.value || "Other" })}
-              placeholder="e.g. Fashion show"
-              maxLength={40}
-            />
+        {isSports && (
+          <Field label="Sport">
+            <Select value={values.sportId} onChange={(e) => set({ sportId: e.target.value, seasonId: "" })}>
+              <option value="">Choose…</option>
+              {sportChoices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
           </Field>
         )}
       </div>
+      {isSports && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Season" hint="Season tickets get in to every event in it.">
+            <Select value={values.seasonId} onChange={(e) => set({ seasonId: e.target.value })} disabled={!values.sportId}>
+              <option value="">None</option>
+              {seasonChoices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Venue">
@@ -327,48 +346,10 @@ export function EventForm({
         Feature it on the home page
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Kind of event">
-          <Select
-            value={values.category}
-            onChange={(e) => set(e.target.value === SPORTS_CATEGORY ? { category: e.target.value } : { category: e.target.value, sportId: "", seasonId: "" })}
-          >
-            <option value="">From the event type</option>
-            {categoryChoices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-            {values.category && !categoryChoices.some((c) => c.id === values.category) && <option value={values.category}>{values.category}</option>}
-          </Select>
-        </Field>
         <Field label="Organiser name" hint="Shown to buyers.">
           <Input value={values.organizerName} onChange={(e) => set({ organizerName: e.target.value })} placeholder="GatePass" maxLength={150} />
         </Field>
       </div>
-      {isSports && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Sport">
-            <Select value={values.sportId} onChange={(e) => set({ sportId: e.target.value, seasonId: "" })}>
-              <option value="">Choose…</option>
-              {sportChoices.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Season" hint="Season tickets get in to every event in it.">
-            <Select value={values.seasonId} onChange={(e) => set({ seasonId: e.target.value })} disabled={!values.sportId}>
-              <option value="">None</option>
-              {seasonChoices.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Country">
           <Select value={values.country} onChange={(e) => set({ country: e.target.value })}>
